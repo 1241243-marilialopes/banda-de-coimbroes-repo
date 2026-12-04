@@ -37,7 +37,7 @@ interface PartituraRow {
 }
 
 export default function CadernetaClient({
-  instrumentos,
+  instrumentos: initialInstrumentos,
   partituras: initialPartituras,
   pecas,
 }: {
@@ -46,9 +46,18 @@ export default function CadernetaClient({
   pecas: PecaOption[];
 }) {
   const router = useRouter();
+  const [instrumentos, setInstrumentos] = useState<InstrumentOption[]>(initialInstrumentos);
   const [partituras, setPartituras] = useState<PartituraRow[]>(initialPartituras);
   const [selectedInst, setSelectedInst] = useState<number | 'all'>('all');
   const [search, setSearch] = useState('');
+
+  // Modal de Gestão de Instrumentos
+  const [instModalOpen, setInstModalOpen] = useState(false);
+  const [newInstName, setNewInstName] = useState('');
+  const [editingInstId, setEditingInstId] = useState<number | null>(null);
+  const [editingInstName, setEditingInstName] = useState('');
+  const [instLoading, setInstLoading] = useState(false);
+  const [instError, setInstError] = useState<string | null>(null);
 
   // Modais de Criação / Edição
   const [modalOpen, setModalOpen] = useState(false);
@@ -59,7 +68,7 @@ export default function CadernetaClient({
   const [formData, setFormData] = useState({
     nome_partitura: '',
     id_nome_partitura: '',
-    instrumento: instrumentos[0]?.id_instrumento || 1,
+    instrumento: initialInstrumentos[0]?.id_instrumento || 1,
   });
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [imgFile, setImgFile] = useState<File | null>(null);
@@ -176,6 +185,92 @@ export default function CadernetaClient({
     }
   }
 
+  async function handleAddInstrumento(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newInstName.trim()) return;
+    setInstLoading(true);
+    setInstError(null);
+    try {
+      const res = await fetch('/api/admin/instrumentos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome_instrumento: newInstName.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao adicionar instrumento.');
+
+      setInstrumentos((prev) =>
+        [...prev, data.instrumento].sort((a, b) =>
+          a.nome_instrumento.localeCompare(b.nome_instrumento)
+        )
+      );
+      setNewInstName('');
+      showToast('success', data.message);
+      router.refresh();
+    } catch (err: any) {
+      setInstError(err.message || 'Erro de comunicação.');
+    } finally {
+      setInstLoading(false);
+    }
+  }
+
+  async function handleSaveEditInstrumento(id: number) {
+    if (!editingInstName.trim()) return;
+    setInstLoading(true);
+    setInstError(null);
+    try {
+      const res = await fetch('/api/admin/instrumentos', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_instrumento: id, nome_instrumento: editingInstName.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao atualizar instrumento.');
+
+      setInstrumentos((prev) =>
+        prev
+          .map((i) =>
+            i.id_instrumento === id ? { ...i, nome_instrumento: editingInstName.trim() } : i
+          )
+          .sort((a, b) => a.nome_instrumento.localeCompare(b.nome_instrumento))
+      );
+      setPartituras((prev) =>
+        prev.map((p) =>
+          p.instrumento_id === id ? { ...p, nome_instrumento: editingInstName.trim() } : p
+        )
+      );
+      setEditingInstId(null);
+      showToast('success', data.message);
+      router.refresh();
+    } catch (err: any) {
+      setInstError(err.message || 'Erro de comunicação.');
+    } finally {
+      setInstLoading(false);
+    }
+  }
+
+  async function handleDeleteInstrumento(inst: InstrumentOption) {
+    if (!confirm(`Eliminar o instrumento "${inst.nome_instrumento}"?`)) return;
+    setInstLoading(true);
+    setInstError(null);
+    try {
+      const res = await fetch(`/api/admin/instrumentos?id=${inst.id_instrumento}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao eliminar instrumento.');
+
+      setInstrumentos((prev) => prev.filter((i) => i.id_instrumento !== inst.id_instrumento));
+      if (selectedInst === inst.id_instrumento) setSelectedInst('all');
+      showToast('success', data.message);
+      router.refresh();
+    } catch (err: any) {
+      setInstError(err.message || 'Erro de comunicação.');
+    } finally {
+      setInstLoading(false);
+    }
+  }
+
   const filtered = partituras.filter((p) => {
     if (selectedInst !== 'all' && p.instrumento_id !== selectedInst) {
       return false;
@@ -223,13 +318,28 @@ export default function CadernetaClient({
           </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-xs transition text-sm self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Adicionar Partitura</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setInstError(null);
+              setEditingInstId(null);
+              setInstModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-neutral-300 hover:bg-neutral-50 text-neutral-800 font-bold rounded-xl shadow-xs transition text-sm"
+          >
+            <Music className="w-4 h-4 text-red-600" />
+            <span>Gerir Instrumentos</span>
+          </button>
+
+          <button
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-xs transition text-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Adicionar Partitura</span>
+          </button>
+        </div>
       </div>
 
       {/* Filtros e Pesquisa */}
@@ -500,6 +610,112 @@ export default function CadernetaClient({
               >
                 {loading ? 'A eliminar...' : 'Confirmar Eliminação'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Modal Gestão de Instrumentos */}
+      {instModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl p-6 sm:p-8 max-h-[85vh] flex flex-col">
+            <button
+              onClick={() => setInstModalOpen(false)}
+              className="absolute top-4 right-4 p-1.5 text-neutral-400 hover:text-neutral-900 rounded-lg hover:bg-neutral-100 transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-lg font-bold text-neutral-900 mb-1">Gerir Instrumentos</h3>
+            <p className="text-xs text-neutral-500 mb-4">
+              Adicione, edite ou elimine os instrumentos musicais da banda.
+            </p>
+
+            {instError && (
+              <div className="p-3 mb-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{instError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleAddInstrumento} className="flex gap-2 mb-4">
+              <input
+                type="text"
+                required
+                placeholder="Nome do novo instrumento (ex: Clarinete Baixo)"
+                value={newInstName}
+                onChange={(e) => setNewInstName(e.target.value)}
+                className="flex-1 px-3.5 py-2 bg-neutral-50 border border-neutral-300 rounded-xl text-sm focus:outline-none focus:border-red-600"
+              />
+              <button
+                type="submit"
+                disabled={instLoading}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-xs transition shrink-0 flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Adicionar</span>
+              </button>
+            </form>
+
+            <div className="overflow-y-auto flex-1 border border-neutral-200 rounded-xl divide-y divide-neutral-100">
+              {instrumentos.length === 0 ? (
+                <p className="p-6 text-center text-xs text-neutral-500">Sem instrumentos registados.</p>
+              ) : (
+                instrumentos.map((inst) => (
+                  <div key={inst.id_instrumento} className="flex items-center justify-between gap-2 px-3.5 py-2.5 hover:bg-neutral-50">
+                    {editingInstId === inst.id_instrumento ? (
+                      <div className="flex items-center gap-2 flex-1">
+                        <input
+                          type="text"
+                          value={editingInstName}
+                          onChange={(e) => setEditingInstName(e.target.value)}
+                          className="flex-1 px-2.5 py-1 bg-white border border-neutral-300 rounded-lg text-xs focus:outline-none focus:border-red-600"
+                        />
+                        <button
+                          type="button"
+                          disabled={instLoading}
+                          onClick={() => handleSaveEditInstrumento(inst.id_instrumento)}
+                          className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700"
+                        >
+                          Guardar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingInstId(null)}
+                          className="px-2.5 py-1 bg-neutral-200 text-neutral-700 rounded-lg text-xs font-bold"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="text-sm font-semibold text-neutral-800">{inst.nome_instrumento}</span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingInstId(inst.id_instrumento);
+                              setEditingInstName(inst.nome_instrumento);
+                            }}
+                            className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition"
+                            title="Editar Instrumento"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={instLoading}
+                            onClick={() => handleDeleteInstrumento(inst)}
+                            className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition"
+                            title="Eliminar Instrumento"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

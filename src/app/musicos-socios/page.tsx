@@ -269,7 +269,7 @@ export default async function MusicoDashboardPage() {
                     <span className="text-xs text-neutral-500">PDF de Partitura</span>
                   </div>
                   <a
-                    href={`/api/partituras/download?id=${p.id_partitura}`}
+                    href={`/api/partituras/download/${p.id_partitura}`}
                     download
                     className="p-2 bg-red-600/10 hover:bg-red-600/20 text-red-600 rounded-lg transition"
                     title="Transferir partitura"

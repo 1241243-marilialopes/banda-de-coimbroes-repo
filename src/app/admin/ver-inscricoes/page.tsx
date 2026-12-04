@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { query } from '@/lib/db';
 import DashboardLayout from '@/components/DashboardLayout';
-import { UserCheck, Trash2, Mail, Phone, Calendar, Music } from 'lucide-react';
+import VerInscricoesClient from './VerInscricoesClient';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +16,7 @@ export default async function AdminInscricoesPage() {
   let inscricoes: any[] = [];
 
   try {
-    inscricoes = await query(
+    const rows: any = await query(
       `SELECT i.id_inscricao, i.nome, i.telemovel, i.numero_cc, i.nif, 
               i.data_nascimento, i.email, inst.nome_instrumento, g.genero
        FROM tb_inscricoes i
@@ -24,89 +24,29 @@ export default async function AdminInscricoesPage() {
        LEFT JOIN tb_instrumentos inst ON i.instrumento = inst.id_instrumento
        ORDER BY i.id_inscricao DESC`
     );
+
+    inscricoes = (rows || []).map((r: any) => ({
+      id_inscricao: r.id_inscricao,
+      nome: r.nome,
+      telemovel: r.telemovel ? String(r.telemovel) : '',
+      numero_cc: r.numero_cc ? String(r.numero_cc) : '',
+      nif: r.nif ? String(r.nif) : '',
+      data_nascimento: r.data_nascimento
+        ? r.data_nascimento instanceof Date
+          ? r.data_nascimento.toISOString().slice(0, 10)
+          : String(r.data_nascimento).slice(0, 10)
+        : '',
+      email: r.email,
+      nome_instrumento: r.nome_instrumento || 'Geral',
+      genero: r.genero || '—',
+    }));
   } catch (err) {
     console.warn('Erro ao carregar inscrições:', err);
   }
 
   return (
     <DashboardLayout user={user} title="Aprovar Inscrições">
-      <div className="space-y-6">
-        <div>
-          <h2 className="text-xl font-bold text-neutral-900">Candidaturas de Novos Sócios</h2>
-          <p className="text-sm text-neutral-500">
-            {inscricoes.length} candidaturas submetidas através do formulário do website
-          </p>
-        </div>
-
-        <div className="bg-white border border-neutral-200 rounded-2xl shadow-xs overflow-hidden">
-          {inscricoes.length === 0 ? (
-            <div className="p-12 text-center text-neutral-500 space-y-2">
-              <UserCheck className="w-12 h-12 mx-auto text-neutral-400" />
-              <p className="font-bold text-neutral-800">Sem inscrições pendentes</p>
-              <p className="text-xs text-neutral-500">
-                Todas as candidaturas submetidas já foram analisadas.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-neutral-700">
-                <thead className="bg-neutral-50 text-xs uppercase font-extrabold text-neutral-500 border-b border-neutral-200">
-                  <tr>
-                    <th className="py-3.5 px-4">Candidato</th>
-                    <th className="py-3.5 px-4">Contactos</th>
-                    <th className="py-3.5 px-4">Documentação</th>
-                    <th className="py-3.5 px-4">Instrumento</th>
-                    <th className="py-3.5 px-4 text-right">Ação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100">
-                  {inscricoes.map((item) => (
-                    <tr key={item.id_inscricao} className="hover:bg-neutral-50/80 transition">
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-neutral-900">{item.nome}</div>
-                        <div className="text-xs text-neutral-500">Género: {item.genero || '—'}</div>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-xs space-y-1">
-                        <div className="flex items-center gap-1.5 text-neutral-700">
-                          <Mail className="w-3.5 h-3.5 text-neutral-400" />
-                          <span>{item.email}</span>
-                        </div>
-                        {item.telemovel && (
-                          <div className="flex items-center gap-1.5 text-neutral-500">
-                            <Phone className="w-3.5 h-3.5 text-neutral-400" />
-                            <span>{item.telemovel}</span>
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-xs text-neutral-600">
-                        <div>CC: {item.numero_cc || '—'}</div>
-                        <div>NIF: {item.nif || '—'}</div>
-                        <div>Nasc.: {item.data_nascimento || '—'}</div>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-xs font-semibold text-neutral-800">
-                        <div className="flex items-center gap-1.5">
-                          <Music className="w-3.5 h-3.5 text-red-600" />
-                          <span>{item.nome_instrumento || 'Geral'}</span>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right">
-                        <span className="inline-block px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold">
-                          Recebida
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
+      <VerInscricoesClient initialInscricoes={inscricoes} />
     </DashboardLayout>
   );
 }
-
